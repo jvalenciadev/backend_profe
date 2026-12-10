@@ -122,7 +122,7 @@ export class GeneratePDFUseCase {
       drawBox(margin + col1W + col2W, tableY, col3W, rowH, true, 'C.I.:');
       drawBox(margin + col1W + col2W + col3W, tableY, col4W, rowH, false, ciVal);
       drawBox(margin + col1W + col2W + col3W + col4W, tableY, col5W, rowH, true, 'Expedido:');
-      drawBox(margin + col1W + col2W + col3W + col4W + col5W, tableY, col6W, rowH, false, deptoVal.slice(0, 2));
+      drawBox(margin + col1W + col2W + col3W + col4W + col5W, tableY, col6W, rowH, false, '');
 
       // Fila 2
       drawBox(margin, tableY + rowH, col1W, rowH, true, 'Departamento:');
@@ -141,7 +141,7 @@ export class GeneratePDFUseCase {
       // 4. Texto Legal
       doc.y = tableY + rowH * 4 + 10;
       doc.font('Helvetica').fontSize(7.5).fillColor(BLACK);
-      const resolucion = `La Dirección General de Formación de Maestros dependiente del Viceministerio de Educación Superior de Formación Profesional del Ministerio de Educación, desarrolló el proceso de Evaluación de Desempeño Profesional del Personal de las ESFM/UA, Gestión ${periodo?.gestion || '2026'} - ${periodo?.periodo || 'Primera Fase'}, en la cual se evaluó el cumplimiento de funciones profesionales para el desarrollo de una gestión académica e institucional acorde a los lineamientos, objetivos, principios del Modelo Educativo Sociocomunitario Productivo, en el marco de la Ley Nº 070 de la Educación "Avelino Siñani – Elizardo Pérez", Art. 53 y 57 del Reglamento General de las Escuelas Superiores de Formación de Maestras y Maestros/Unidades Académicas, aprobado mediante Resolución Ministerial Nº 2938/2017 de fecha 22 de diciembre de 2017 y Manual de Organización de Funciones de las ESFM/UA, aprobado con la Resolución Ministerial Nº 2726/2017 de fecha 20 de octubre de 2017.`;
+      const resolucion = `La Dirección General de Formación de Maestros dependiente del Viceministerio de Educación Superior de Formación Profesional del Ministerio de Educación, desarrolló el proceso de Evaluación de Desempeño Profesional del Personal de las ESFM/UA, Gestión ${periodo?.gestion || '2026'}, en la cual se evaluó el cumplimiento de funciones profesionales para el desarrollo de una gestión académica e institucional acorde a los lineamientos, objetivos, principios del Modelo Educativo Sociocomunitario Productivo, en el marco de la Ley Nº 070 de la Educación "Avelino Siñani – Elizardo Pérez", Art. 53 y 57 del Reglamento General de las Escuelas Superiores de Formación de Maestras y Maestros/Unidades Académicas, aprobado mediante Resolución Ministerial Nº 2938/2017 de fecha 22 de diciembre de 2017 y Manual de Organización de Funciones de las ESFM/UA, aprobado con la Resolución Ministerial Nº 2726/2017 de fecha 20 de octubre de 2017.`;
       doc.text(resolucion, margin, doc.y, { width: contentW, align: 'justify' });
 
       // 5. Parámetros de Rendimiento

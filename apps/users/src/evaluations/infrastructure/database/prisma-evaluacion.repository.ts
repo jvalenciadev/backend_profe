@@ -1137,28 +1137,100 @@ export class PrismaEvaluacionRepository implements IEvaluacionRepository {
 
   // ── CONSOLIDADO Y COMPATIBILIDAD ──────────────────────────────────────────
 
+  private calcularPilaresPeriodo(asigs: any[]): {
+    a1: number;
+    a2: number;
+    a3: number;
+    a4: number;
+    puntajeTotal: number;
+  } {
+    const autoAsig = asigs.find(
+      (a: any) => a.tipoEvaluacion === 'AUTOEVALUACION' || a.evaluadorId === a.evaluadoId,
+    );
+    const intentosExamen = autoAsig?.intentos || [];
+    const ultimoIntento = intentosExamen[0];
+    const notaExamen =
+      autoAsig?.puntajeFinal !== null && autoAsig?.puntajeFinal !== undefined
+        ? Number(autoAsig.puntajeFinal)
+        : ultimoIntento?.puntajeObtenido !== null && ultimoIntento?.puntajeObtenido !== undefined
+          ? Number(ultimoIntento.puntajeObtenido)
+          : null;
+
+    const supervisorAsigs = asigs.filter(
+      (a: any) => a.tipoEvaluacion !== 'AUTOEVALUACION' && a.evaluadorId !== a.evaluadoId && a.tipoEvaluacion !== 'PAR',
+    );
+    const supervisoresCompletados = supervisorAsigs.filter((s: any) => s.estadoEvaluacion === 'COMPLETADO');
+    const notasSupervisores = supervisoresCompletados
+      .map((s: any) => Number(s.puntajeFinal))
+      .filter((n: any) => !isNaN(n) && n !== null);
+    const promedioSupervisores =
+      notasSupervisores.length > 0
+        ? Math.round((notasSupervisores.reduce((a: any, b: any) => a + b, 0) / notasSupervisores.length) * 100) / 100
+        : null;
+
+    const parAsigs = asigs.filter((a: any) => a.tipoEvaluacion === 'PAR');
+    const paresCompletados = parAsigs.filter((s: any) => s.estadoEvaluacion === 'COMPLETADO');
+    const notasPares = paresCompletados
+      .map((s: any) => Number(s.puntajeFinal))
+      .filter((n: any) => !isNaN(n) && n !== null);
+    const promedioPares =
+      notasPares.length > 0
+        ? Math.round((notasPares.reduce((a: any, b: any) => a + b, 0) / notasPares.length) * 100) / 100
+        : null;
+
+    const c1 = promedioSupervisores !== null ? promedioSupervisores : 0;
+    const c2 = notaExamen !== null ? notaExamen : 0;
+    const c3 = (promedioPares !== null ? promedioPares : promedioSupervisores) || 0;
+    const c4 = promedioSupervisores !== null ? promedioSupervisores : 0;
+
+    const a1 = Math.round(((c1 * 15) / 100) * 100) / 100;
+    const a2 = Math.round(((c2 * 30) / 100) * 100) / 100;
+    const a3 = Math.round(((c3 * 10) / 100) * 100) / 100;
+    const a4 = Math.round(((c4 * 45) / 100) * 100) / 100;
+
+    return {
+      a1,
+      a2,
+      a3,
+      a4,
+      puntajeTotal: Math.round((a1 + a2 + a3 + a4) * 100) / 100,
+    };
+  }
+
   async findByVerificationCode(code: string): Promise<any | null> {
     const cleanCode = (code || '').trim();
     if (!cleanCode) return null;
 
-    // 1. Buscar directamente por código de verificación en las asignaciones
-    let record = await this.db.evaluacionAdmins.findFirst({
-      where: { codigoVerificacion: cleanCode, estado: { not: 'eliminado' } },
-      include: {
-        evaluador: { select: { id: true, nombre: true, apellidos: true, username: true } },
-        evaluado: { select: { id: true, nombre: true, apellidos: true, username: true, ci: true, imagen: true, tenant: true, cargoPostulacion: true } },
-        periodo: true,
-        cuestionario: true,
-        intentos: { include: { respuestas: true } },
-      },
-    });
+    // Detectar código consolidado anual por gestión: ej. "2026-8260291"
+    const gestionMatch = cleanCode.match(/^(\d{4})-(.+)$/);
+    const targetGestion = gestionMatch ? gestionMatch[1] : null;
+    const isConsolidadoGestion = Boolean(targetGestion && targetGestion === '2026');
 
-    let evaluadoId: string | null = record?.evaluadoId || null;
-    let targetPeriodoId: string | null = record?.periodoId || null;
+    let evaluadoId: string | null = null;
+    let targetPeriodoId: string | null = null;
 
-    // 2. Si no se encontró por código asignado, buscar por 601-CI, CI directo, username o ID
+    if (!isConsolidadoGestion) {
+      // 1. Buscar directamente por código de verificación en las asignaciones
+      const record = await this.db.evaluacionAdmins.findFirst({
+        where: { codigoVerificacion: cleanCode, estado: { not: 'eliminado' } },
+        include: {
+          evaluador: { select: { id: true, nombre: true, apellidos: true, username: true } },
+          evaluado: { select: { id: true, nombre: true, apellidos: true, username: true, ci: true, imagen: true, tenant: true, cargoPostulacion: true } },
+          periodo: true,
+          cuestionario: true,
+          intentos: { include: { respuestas: true } },
+        },
+      });
+
+      evaluadoId = record?.evaluadoId || null;
+      targetPeriodoId = record?.periodoId || null;
+    }
+
+    // 2. Buscar por <GESTION>-CI, 601-CI, CI directo, username o ID
     if (!evaluadoId) {
-      const cleanCi = cleanCode.replace(/^601-/, '').replace(/^EVAL-/, '').trim();
+      const cleanCi = isConsolidadoGestion
+        ? gestionMatch![2].trim()
+        : cleanCode.replace(/^601-/, '').replace(/^EVAL-/, '').trim();
       const isDigitsOnly = /^\d+$/.test(cleanCi);
       const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanCode);
 
@@ -1181,11 +1253,15 @@ export class PrismaEvaluacionRepository implements IEvaluacionRepository {
 
     if (!evaluadoId) return null;
 
-    // 3. Obtener todas las asignaciones del evaluado en el periodo
+    // 3. Obtener las asignaciones del evaluado (filtradas por gestión si es consolidado, o por periodo)
     const allUserAsignaciones = await this.db.evaluacionAdmins.findMany({
       where: {
         evaluadoId,
-        ...(targetPeriodoId ? { periodoId: targetPeriodoId } : {}),
+        ...(isConsolidadoGestion
+          ? { periodo: { gestion: targetGestion! } }
+          : targetPeriodoId
+            ? { periodoId: targetPeriodoId }
+            : {}),
         estado: { not: 'eliminado' },
       },
       include: {
@@ -1203,50 +1279,74 @@ export class PrismaEvaluacionRepository implements IEvaluacionRepository {
     const userObj = allUserAsignaciones[0].evaluado;
     const periodoObj = allUserAsignaciones[0].periodo;
 
-    // 4. Calcular los 4 pilares oficiales del PROFE (15%, 30%, 10%, 45%)
-    const autoAsig = allUserAsignaciones.find(
-      (a: any) => a.tipoEvaluacion === 'AUTOEVALUACION' || a.evaluadorId === a.evaluadoId
-    );
-    const intentosExamen = autoAsig?.intentos || [];
-    const ultimoIntento = intentosExamen[0];
-    const isExamenCompleted = autoAsig?.estadoEvaluacion === 'COMPLETADO';
-    const notaExamen = autoAsig?.puntajeFinal !== null && autoAsig?.puntajeFinal !== undefined
-      ? Number(autoAsig.puntajeFinal)
-      : ultimoIntento?.puntajeObtenido !== null && ultimoIntento?.puntajeObtenido !== undefined
-        ? Number(ultimoIntento.puntajeObtenido)
-        : null;
+    // 4A. Si es verificación consolidada Gestión 2026 (2026-CI): centralizar periodos y unir en Evaluación institucional (25%)
+    if (isConsolidadoGestion) {
+      const porPeriodo = new Map<string, any[]>();
+      for (const asig of allUserAsignaciones) {
+        const pId = asig.periodoId || 'sin-periodo';
+        if (!porPeriodo.has(pId)) porPeriodo.set(pId, []);
+        porPeriodo.get(pId)!.push(asig);
+      }
 
-    const supervisorAsigs = allUserAsignaciones.filter(
-      (a: any) => a.tipoEvaluacion !== 'AUTOEVALUACION' && a.evaluadorId !== a.evaluadoId && a.tipoEvaluacion !== 'PAR'
-    );
-    const supervisoresCompletados = supervisorAsigs.filter((s: any) => s.estadoEvaluacion === 'COMPLETADO');
-    const notasSupervisores = supervisoresCompletados
-      .map((s: any) => Number(s.puntajeFinal))
-      .filter((n: any) => !isNaN(n) && n !== null);
-    const promedioSupervisores = notasSupervisores.length > 0
-      ? Math.round((notasSupervisores.reduce((a: any, b: any) => a + b, 0) / notasSupervisores.length) * 100) / 100
-      : null;
+      const resultadosPeriodos = Array.from(porPeriodo.values()).map((asigs) =>
+        this.calcularPilaresPeriodo(asigs),
+      );
+      const count = resultadosPeriodos.length || 1;
 
-    const parAsigs = allUserAsignaciones.filter((a: any) => a.tipoEvaluacion === 'PAR');
-    const paresCompletados = parAsigs.filter((s: any) => s.estadoEvaluacion === 'COMPLETADO');
-    const notasPares = paresCompletados
-      .map((s: any) => Number(s.puntajeFinal))
-      .filter((n: any) => !isNaN(n) && n !== null);
-    const promedioPares = notasPares.length > 0
-      ? Math.round((notasPares.reduce((a: any, b: any) => a + b, 0) / notasPares.length) * 100) / 100
-      : null;
+      const avgA1 = resultadosPeriodos.reduce((s, r) => s + r.a1, 0) / count;
+      const avgA2 = resultadosPeriodos.reduce((s, r) => s + r.a2, 0) / count;
+      const avgA3 = resultadosPeriodos.reduce((s, r) => s + r.a3, 0) / count;
+      const avgA4 = resultadosPeriodos.reduce((s, r) => s + r.a4, 0) / count;
 
-    const c1 = promedioSupervisores !== null ? promedioSupervisores : 0;
-    const c2 = notaExamen !== null ? notaExamen : 0;
-    const c3 = (promedioPares !== null ? promedioPares : promedioSupervisores) || 0;
-    const c4 = promedioSupervisores !== null ? promedioSupervisores : 0;
+      const institucional = Math.round((avgA1 + avgA3) * 100) / 100;
+      const factores = Math.round(avgA2 * 100) / 100;
+      const evidencias = Math.round(avgA4 * 100) / 100;
+      const puntajeTotal = Math.round((institucional + factores + evidencias) * 100) / 100;
 
-    const a1 = Math.round(((c1 * 15) / 100) * 100) / 100;
-    const a2 = Math.round(((c2 * 30) / 100) * 100) / 100;
-    const a3 = Math.round(((c3 * 10) / 100) * 100) / 100;
-    const a4 = Math.round(((c4 * 45) / 100) * 100) / 100;
+      return {
+        valid: true,
+        evaluation: {
+          user: {
+            nombre: userObj?.nombre || '',
+            apellidos: userObj?.apellidos || '',
+            username: userObj?.ci ? String(userObj.ci) : userObj?.username || '',
+            imagen: userObj?.imagen || null,
+          },
+          puntajeTotal,
+          periodoEval: {
+            periodo: `CONSOLIDADO ANUAL`,
+            gestion: targetGestion!,
+          },
+          puntajes: [
+            {
+              criterio: {
+                nombre: 'Evaluación institucional.',
+                puntajeMaximo: 25,
+              },
+              puntaje: institucional,
+            },
+            {
+              criterio: {
+                nombre: 'Evaluación de Factores Asociados al Desempeño Profesional del Personal del PROFE.',
+                puntajeMaximo: 30,
+              },
+              puntaje: factores,
+            },
+            {
+              criterio: {
+                nombre: 'Recolección y verificación de evidencias.',
+                puntajeMaximo: 45,
+              },
+              puntaje: evidencias,
+            },
+          ],
+          createdAt: allUserAsignaciones[0].createdAt,
+        },
+      };
+    }
 
-    const puntajeTotal = Math.round((a1 + a2 + a3 + a4) * 100) / 100;
+    // 4B. Flujo estándar (4 pilares individuales por periodo)
+    const { a1, a2, a3, a4, puntajeTotal } = this.calcularPilaresPeriodo(allUserAsignaciones);
 
     return {
       valid: true,
