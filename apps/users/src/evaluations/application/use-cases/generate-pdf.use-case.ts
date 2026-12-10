@@ -260,11 +260,12 @@ export class GeneratePDFUseCase {
         { width: 120 }
       );
 
-      const signX = pageW - margin - 200;
+      const signW = 180;
+      const signX = (pageW - signW) / 2;
       const lineY = bottomY + 50;
-      doc.moveTo(signX, lineY).lineTo(signX + 180, lineY).lineWidth(0.8).strokeColor(BLACK).stroke();
-      doc.fontSize(8).font('Helvetica').fillColor(BLACK).text('Recibido', signX, lineY + 5, { width: 180, align: 'center' });
-      doc.fontSize(8.5).font('Helvetica-Bold').text(nombreCompleto.toUpperCase(), signX, lineY + 16, { width: 180, align: 'center' });
+      doc.moveTo(signX, lineY).lineTo(signX + signW, lineY).lineWidth(0.8).strokeColor(BLACK).stroke();
+      doc.fontSize(8).font('Helvetica').fillColor(BLACK).text('Recibido', signX, lineY + 5, { width: signW, align: 'center' });
+      doc.fontSize(8.5).font('Helvetica-Bold').text(nombreCompleto.toUpperCase(), signX, lineY + 16, { width: signW, align: 'center' });
 
       // 9. Footer
       doc.fontSize(7).font('Helvetica-Oblique').fillColor('#555555').text(
