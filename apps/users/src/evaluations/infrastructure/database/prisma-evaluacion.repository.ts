@@ -1298,10 +1298,10 @@ export class PrismaEvaluacionRepository implements IEvaluacionRepository {
       const avgA3 = resultadosPeriodos.reduce((s, r) => s + r.a3, 0) / count;
       const avgA4 = resultadosPeriodos.reduce((s, r) => s + r.a4, 0) / count;
 
-      const institucional = Math.round((avgA1 + avgA3) * 100) / 100;
-      const factores = Math.round(avgA2 * 100) / 100;
-      const evidencias = Math.round(avgA4 * 100) / 100;
-      const puntajeTotal = Math.round((institucional + factores + evidencias) * 100) / 100;
+      const institucional = Math.round(avgA1 + avgA3);
+      const factores = Math.round(avgA2);
+      const evidencias = Math.round(avgA4);
+      const puntajeTotal = institucional + factores + evidencias;
 
       return {
         valid: true,
