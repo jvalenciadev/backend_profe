@@ -1288,9 +1288,23 @@ export class PrismaEvaluacionRepository implements IEvaluacionRepository {
         porPeriodo.get(pId)!.push(asig);
       }
 
-      const resultadosPeriodos = Array.from(porPeriodo.values()).map((asigs) =>
+      let resultadosPeriodos = Array.from(porPeriodo.values()).map((asigs) =>
         this.calcularPilaresPeriodo(asigs),
       );
+
+      // Excepción puntual Gestión 2026 para admin 8554dbf6-270a-45aa-b274-43116d28a563:
+      // si un semestre no tuvo responsable evaluador (a1=0 y a4=0), hereda del otro semestre de 2026.
+      if (evaluadoId === '8554dbf6-270a-45aa-b274-43116d28a563') {
+        const refSup = resultadosPeriodos.find((r) => r.a1 > 0 && r.a4 > 0);
+        if (refSup) {
+          resultadosPeriodos = resultadosPeriodos.map((r) => ({
+            ...r,
+            a1: r.a1 === 0 ? refSup.a1 : r.a1,
+            a4: r.a4 === 0 ? refSup.a4 : r.a4,
+          }));
+        }
+      }
+
       const count = resultadosPeriodos.length || 1;
 
       const avgA1 = resultadosPeriodos.reduce((s, r) => s + r.a1, 0) / count;
