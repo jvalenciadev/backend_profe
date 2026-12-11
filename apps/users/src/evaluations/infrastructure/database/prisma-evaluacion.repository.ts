@@ -1328,7 +1328,7 @@ export class PrismaEvaluacionRepository implements IEvaluacionRepository {
           },
           puntajeTotal,
           periodoEval: {
-            periodo: `CONSOLIDADO ANUAL`,
+            periodo: `Gestión ${targetGestion}`,
             gestion: targetGestion!,
           },
           puntajes: [
